@@ -1,8 +1,13 @@
 {
   "name": "r2-uploader",
   "version": "2.2.0",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test",
+    "benchmark": "node --test --test-name-pattern='10k-object'"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.600.0",
@@ -14,5 +19,12 @@
     "express-rate-limit": "^7.3.1",
     "helmet": "^7.1.0",
     "morgan": "^1.10.0"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0",
+    "s3rver": "2.2.9"
+  },
+  "overrides": {
+    "xml2js": "^0.6.2"
   }
 }

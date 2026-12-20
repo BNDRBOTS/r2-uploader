@@ -4,7 +4,9 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff" id="themeMeta">
-  <title>Storage Hub</title>
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="description" content="A private workspace for uploading, organizing, and sharing files stored in Cloudflare R2.">
+  <title>Storage Hub — R2 file manager</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4'/><polyline points='17 8 12 3 7 8'/><line x1='12' y1='3' x2='12' y2='15'/></svg>">
   <!-- NONCE_PLACEHOLDER -->
   <style nonce="NONCE_PLACEHOLDER">
@@ -15,7 +17,7 @@
       --bg-overlay: rgba(255, 255, 255, 0.85);
       
       --text-main: #1D1D1F;
-      --text-muted: #86868B;
+      --text-muted: #6F6F75;
       
       --border-light: #E5E5EA;
       --border-focus: #1D1D1F;
@@ -43,7 +45,7 @@
       --bg-overlay: rgba(0, 0, 0, 0.85);
       
       --text-main: #F5F5F7;
-      --text-muted: #86868B;
+      --text-muted: #A1A1A6;
       
       --border-light: #2C2C2E;
       --border-focus: #F5F5F7;
@@ -65,6 +67,7 @@
       background: var(--bg-base);
       color: var(--text-main);
       min-height: 100dvh;
+      padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
       display: flex;
       flex-direction: column;
       align-items: center;
@@ -295,6 +298,8 @@
       transition: border-color 0.3s;
     }
     .bulk-bar:hover { border-color: var(--border-light); }
+    .selected-count { margin-right: 16px; font-weight: 500; }
+    .rename-input { margin-bottom: 24px; }
     .checkbox-wrap { display: flex; align-items: center; gap: 10px; cursor: pointer; font-weight: 500; }
     
     /* Native checkbox styling */
@@ -411,11 +416,15 @@
 
     @media (max-width: 768px) {
       .app-container { padding: 0 16px; }
-      .grid { grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 16px; }
+      .grid { grid-template-columns: repeat(auto-fill, minmax(min(160px, 100%), 1fr)); gap: 16px; }
       .lib-toolbar { flex-direction: column; }
       .lib-toolbar input, .lib-toolbar select { width: 100%; }
       .bulk-bar { flex-direction: column; align-items: flex-start; gap: 16px; }
       .bulk-bar > div { width: 100%; display: flex; justify-content: space-between; align-items: center; }
+      .topbar { padding-top: max(20px, env(safe-area-inset-top)); }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
     }
   </style>
 </head>
@@ -454,19 +463,20 @@
     </header>
 
     <div class="tabs" role="tablist">
-      <div class="tab active" role="tab" data-view="upload">Upload Flow</div>
-      <div class="tab" role="tab" data-view="library">Asset Registry</div>
+      <div class="tab active" id="uploadTab" role="tab" tabindex="0" aria-selected="true" aria-controls="uploadView" data-view="upload">Upload Flow</div>
+      <div class="tab" id="libraryTab" role="tab" tabindex="0" aria-selected="false" aria-controls="libraryView" data-view="library">Asset Registry</div>
     </div>
 
+    <main id="appViews">
     <!-- Upload View -->
-    <main id="uploadView" class="view active">
-      <div id="dropzone" class="dropzone">
+    <section id="uploadView" class="view active" role="tabpanel" aria-labelledby="uploadTab">
+      <div id="dropzone" class="dropzone" role="button" tabindex="0" aria-label="Choose files or drop them here">
         <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
         <p>Select assets or drop into zone</p>
         <span class="supported">5GB object limit. Supports Images, Video, PDF, ZIP.</span>
       </div>
       <!-- Hidden System File Input -->
-      <input type="file" id="fileInput" accept="image/*,video/*,.pdf,.zip" multiple aria-label="Select files" tabindex="-1">
+      <input type="file" id="fileInput" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/ogg,video/quicktime,video/x-msvideo,.pdf,.zip" multiple aria-label="Select files" tabindex="-1">
       
       <div id="overallProgress" class="overall-progress hidden">
         <div class="progress-labels">
@@ -477,12 +487,12 @@
       </div>
       
       <div id="uploadList" class="upload-list"></div>
-    </main>
+    </section>
 
     <!-- Library View -->
-    <main id="libraryView" class="view">
+    <section id="libraryView" class="view" role="tabpanel" aria-labelledby="libraryTab">
       <div class="lib-toolbar">
-        <input type="text" id="searchInput" placeholder="Search objects..." aria-label="Search">
+        <input type="search" id="searchInput" placeholder="Search objects..." aria-label="Search files" maxlength="200">
         <select id="sortSelect" aria-label="Sort configuration">
           <option value="date-desc">Chronological (Newest)</option>
           <option value="date-asc">Chronological (Oldest)</option>
@@ -499,7 +509,7 @@
           <span>Select Sequence</span>
         </label>
         <div>
-          <span id="selectedCount" style="margin-right:16px; font-weight:500;">0 arrayed</span>
+          <span id="selectedCount" class="selected-count">0 arrayed</span>
           <button id="deleteSelected" class="btn-danger" disabled>Destruct Array</button>
         </div>
       </div>
@@ -518,12 +528,13 @@
         <button class="btn-secondary" id="nextBtn" disabled>Next</button>
       </div>
       <div id="libError" class="message error hidden"></div>
+    </section>
     </main>
   </div>
 
   <!-- Shared Modals -->
-  <div id="confirmModal" class="modal" role="dialog" aria-modal="true">
-    <h3>Destructive Action</h3>
+  <div id="confirmModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <h3 id="confirmTitle">Destructive Action</h3>
     <p id="confirmMsg">Are you sure you want to proceed?</p>
     <div class="modal-actions">
       <button class="btn-secondary" id="confirmNo">Cancel</button>
@@ -531,10 +542,10 @@
     </div>
   </div>
 
-  <div id="renameModal" class="modal" role="dialog" aria-modal="true">
-    <h3>Mutate Object Reference</h3>
+  <div id="renameModal" class="modal" role="dialog" aria-modal="true" aria-labelledby="renameTitle">
+    <h3 id="renameTitle">Rename file</h3>
     <p>Modify the system string mapping.</p>
-    <input type="text" id="renameInput" spellcheck="false" style="margin-bottom: 24px;">
+    <input type="text" id="renameInput" class="rename-input" spellcheck="false">
     <div class="modal-actions">
       <button class="btn-secondary" id="cancelRename">Abort</button>
       <button id="confirmRename">Commit</button>
@@ -542,7 +553,7 @@
   </div>
 
   <!-- Media Inspection Modal -->
-  <div id="previewModal" class="preview-modal" role="dialog" aria-modal="true">
+  <div id="previewModal" class="preview-modal" role="dialog" aria-modal="true" aria-label="Media preview">
     <button class="close-preview" id="closeModal" aria-label="Close inspection">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
     </button>
@@ -561,6 +572,12 @@
         trash: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`,
         doc: `<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/><polyline points="10 9 9 9 8 9"/></svg>`
       };
+
+      function escapeHtml(value) {
+        return String(value).replace(/[&<>"']/g, character => ({
+          '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+        })[character]);
+      }
 
       // ── Toasts ──
       function showToast(message) {
@@ -635,8 +652,8 @@
       async function checkAuth() {
         try {
           const res = await fetch('/list?limit=1');
-          if (res.ok) { showMainUI(); loadLibrary(null); }
-          else showLogin();
+          if (res.status === 401) showLogin();
+          else { showMainUI(); loadLibrary(null); }
         } catch { showLogin(); }
       }
 
@@ -699,14 +716,23 @@
 
       // ── Tab Architecture ──
       const tabs = document.querySelectorAll('.tab');
-      tabs.forEach(tab => {
-        tab.addEventListener('click', () => {
-          tabs.forEach(t => t.classList.remove('active'));
-          tab.classList.add('active');
-          document.querySelectorAll('main.view').forEach(v => v.classList.remove('active'));
-          const viewId = tab.dataset.view + 'View';
-          document.getElementById(viewId).classList.add('active');
-          if (viewId === 'libraryView') loadLibrary(currentToken);
+      function activateTab(tab) {
+        tabs.forEach(t => { t.classList.toggle('active', t === tab); t.setAttribute('aria-selected', String(t === tab)); });
+        document.querySelectorAll('.view').forEach(view => view.classList.remove('active'));
+        const viewId = tab.dataset.view + 'View';
+        document.getElementById(viewId).classList.add('active');
+        if (viewId === 'libraryView') loadLibrary(currentToken);
+      }
+      tabs.forEach((tab, index) => {
+        tab.addEventListener('click', () => activateTab(tab));
+        tab.addEventListener('keydown', event => {
+          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter', ' '].includes(event.key)) return;
+          event.preventDefault();
+          const next = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
+            event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length :
+            event.key === 'ArrowRight' ? (index + 1) % tabs.length : index;
+          tabs[next].focus();
+          if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') activateTab(tabs[next]);
         });
       });
 
@@ -723,7 +749,7 @@
           item.className = 'upload-item';
           item.innerHTML = `
             <div class="meta">
-              <div class="name">${file.name}</div>
+              <div class="name">${escapeHtml(file.name)}</div>
               <div class="bar-track"><div class="bar-fill"></div></div>
             </div>
             <div class="status-badge">0%</div>`;
@@ -734,14 +760,24 @@
           const formData = new FormData(); formData.append('file', file);
           const xhr = new XMLHttpRequest(); xhr.open('POST', '/upload');
           const t = getCSRFToken(); if(t) xhr.setRequestHeader('X-CSRF-Token', t);
+          const idempotencyKey = globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+          xhr.setRequestHeader('Idempotency-Key', idempotencyKey);
 
           xhr.upload.addEventListener('progress', e => { if(e.lengthComputable) { const p = Math.round((e.loaded/e.total)*100); fill.style.width = p+'%'; status.textContent = p+'%'; }});
           xhr.addEventListener('load', () => {
-            if (xhr.status >= 200 && xhr.status < 300) {
-              const res = JSON.parse(xhr.responseText);
-              if (res.files && res.files[0] && res.files[0].success) { status.textContent = 'Committed'; status.classList.add('success'); resolve(); }
-              else { status.textContent = 'Fault'; status.classList.add('error'); reject(); }
-            } else { status.textContent = 'Failed'; status.classList.add('error'); reject(); }
+            try {
+              const response = JSON.parse(xhr.responseText);
+              if (xhr.status >= 200 && xhr.status < 300 && response.files && response.files[0]?.success) {
+                status.textContent = 'Committed'; status.classList.add('success'); resolve();
+              } else {
+                status.textContent = response.error || response.files?.[0]?.error || 'Failed';
+                status.classList.add('error');
+                if (xhr.status === 401 || xhr.status === 403) checkAuth();
+                reject(new Error(status.textContent));
+              }
+            } catch (error) {
+              status.textContent = 'Invalid server response'; status.classList.add('error'); reject(error);
+            }
           });
           xhr.addEventListener('error', () => { status.textContent = 'Network'; status.classList.add('error'); reject(); });
           xhr.send(formData);
@@ -774,6 +810,9 @@
       const fileInput = document.getElementById('fileInput');
       const dropzone = document.getElementById('dropzone');
       dropzone.addEventListener('click', () => { if(!isUploading) fileInput.click(); });
+      dropzone.addEventListener('keydown', event => {
+        if ((event.key === 'Enter' || event.key === ' ') && !isUploading) { event.preventDefault(); fileInput.click(); }
+      });
       fileInput.addEventListener('change', () => { if(fileInput.files.length) { uploadSequentially(Array.from(fileInput.files)); fileInput.value=''; }});
       dropzone.addEventListener('dragover', () => { if(!isUploading) dropzone.classList.add('dragover'); });
       dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
@@ -784,24 +823,15 @@
       const grid = document.getElementById('grid');
 
       function renderGrid() {
-        let f = [...rawFiles];
-        const q = document.getElementById('searchInput').value.trim().toLowerCase();
-        if(q) f = f.filter(x => x.key.toLowerCase().includes(q));
-        const s = document.getElementById('sortSelect').value;
-        if(s==='name-asc') f.sort((a,b)=>a.key.localeCompare(b.key));
-        if(s==='name-desc') f.sort((a,b)=>b.key.localeCompare(a.key));
-        if(s==='date-desc') f.sort((a,b)=>new Date(b.lastModified)-new Date(a.lastModified));
-        if(s==='date-asc') f.sort((a,b)=>new Date(a.lastModified)-new Date(b.lastModified));
-        if(s==='size-desc') f.sort((a,b)=>b.size-a.size);
-        if(s==='size-asc') f.sort((a,b)=>a.size-b.size);
-
+        const f = rawFiles;
         grid.innerHTML = '';
         document.getElementById('empty').classList.toggle('hidden', f.length > 0);
         document.getElementById('bulkBar').classList.toggle('hidden', f.length === 0);
         
         f.forEach(file => {
-          const isImg = /\.(jpe?g|png|gif|webp|svg)$/i.test(file.key);
-          const isVid = /\.(mp4|webm|ogg|mov|avi)$/i.test(file.key);
+          const extensionHint = file.key.trimEnd();
+          const isImg = /\.(jpe?g|png|gif|webp)$/i.test(extensionHint);
+          const isVid = /\.(mp4|webm|ogg|mov|avi)$/i.test(extensionHint);
           
           const item = document.createElement('div'); item.className = 'grid-item'; item.dataset.key = file.key;
           item.innerHTML = `
@@ -811,12 +841,12 @@
               <button class="icon-btn danger del-btn" title="Destruct">${Icons.trash}</button>
             </div>
             <div class="thumb-wrapper">
-              ${isVid ? `<video src="${file.url}" class="video-thumb" muted playsinline></video>` : 
-                isImg ? `<img src="${file.url}" class="thumb" loading="lazy">` : 
+              ${isVid ? `<video src="${escapeHtml(file.url)}" class="video-thumb" muted playsinline></video>` :
+                isImg ? `<img src="${escapeHtml(file.url)}" class="thumb" loading="lazy">` :
                 `<div class="doc-thumb">${Icons.doc}</div>`}
             </div>
             <div class="info">
-              <div><div class="name">${file.key}</div><div class="size">${formatBytes(file.size)}</div></div>
+              <div><div class="name">${escapeHtml(file.key)}</div><div class="size">${formatBytes(file.size)}</div></div>
               <div class="url-actions"><button class="copy-link">Copy Ext Link</button></div>
             </div>`;
             
@@ -824,20 +854,31 @@
           cb.addEventListener('click', e => e.stopPropagation());
           cb.addEventListener('change', updateSelectedCount);
           
-          item.querySelector('.thumb-wrapper').addEventListener('click', () => {
-            if(isVid || isImg) openPreview(file.url, isVid); else window.open(file.url, '_blank');
+          item.querySelector('.thumb-wrapper').addEventListener('click', event => {
+            if (isVid || isImg) openPreview(file.url, isVid, event.currentTarget);
+            else window.open(file.url, '_blank', 'noopener,noreferrer');
           });
           
-          item.querySelector('.copy-link').addEventListener('click', e => {
-            e.stopPropagation(); navigator.clipboard.writeText(file.url);
-            e.target.textContent = 'Captured'; setTimeout(()=>e.target.textContent='Copy Ext Link', 1500);
+          item.querySelector('.copy-link').addEventListener('click', async e => {
+            e.stopPropagation();
+            const button = e.currentTarget;
+            try {
+              await navigator.clipboard.writeText(file.url);
+              button.textContent = 'Copied';
+              setTimeout(() => { if (button.isConnected) button.textContent = 'Copy Ext Link'; }, 1500);
+            } catch { showToast('Could not access the clipboard.'); }
           });
           
           item.querySelector('.rename-btn').addEventListener('click', e => { e.stopPropagation(); showRename(file.key); });
           item.querySelector('.del-btn').addEventListener('click', async e => {
-            e.stopPropagation(); if(await showConfirm('Irreversibly destruct this single object?')) {
-              await fetchWithCSRF(`/files/${file.key}`, {method:'DELETE'}); showToast('Destructed'); loadLibrary(currentToken);
-            }
+            e.stopPropagation();
+            if (!await showConfirm('Irreversibly destruct this single object?')) return;
+            try {
+              const response = await fetchWithCSRF(`/files/${encodeURIComponent(file.key)}`, { method: 'DELETE' });
+              if (!response.ok) throw new Error('Could not delete this file.');
+              showToast('File deleted');
+              refreshLibrary();
+            } catch (error) { showToast(error.message || 'Delete failed.'); }
           });
           
           grid.appendChild(item);
@@ -845,8 +886,19 @@
         updateSelectedCount();
       }
 
-      document.getElementById('searchInput').addEventListener('input', renderGrid);
-      document.getElementById('sortSelect').addEventListener('change', renderGrid);
+      let searchTimer = null;
+      function refreshLibrary() {
+        currentToken = null;
+        nextToken = null;
+        tokenHistory = [];
+        currentPageNum = 1;
+        loadLibrary(null);
+      }
+      document.getElementById('searchInput').addEventListener('input', () => {
+        clearTimeout(searchTimer);
+        searchTimer = setTimeout(refreshLibrary, 180);
+      });
+      document.getElementById('sortSelect').addEventListener('change', refreshLibrary);
 
       function updateSelectedCount() {
         const c = document.querySelectorAll('.item-checkbox:checked').length;
@@ -859,10 +911,17 @@
       });
       document.getElementById('deleteSelected').addEventListener('click', async () => {
         const keys = Array.from(document.querySelectorAll('.item-checkbox:checked')).map(cb => cb.closest('.grid-item').dataset.key);
-        if(keys.length && await showConfirm(`Destruct array of ${keys.length} objects?`)) {
-          for(const k of keys) await fetchWithCSRF(`/files/${k}`, {method:'DELETE'});
-          showToast(`Array Destructed`); loadLibrary(currentToken);
-        }
+        if (!keys.length || !await showConfirm(`Delete ${keys.length} selected files?`)) return;
+        let deleted = 0;
+        try {
+          for (const key of keys) {
+            const response = await fetchWithCSRF(`/files/${encodeURIComponent(key)}`, { method: 'DELETE' });
+            if (!response.ok) throw new Error(`Deleted ${deleted} of ${keys.length}; the remaining files were not removed.`);
+            deleted++;
+          }
+          showToast(`Deleted ${deleted} files.`);
+        } catch (error) { showToast(error.message || `Deleted ${deleted} of ${keys.length} files.`); }
+        refreshLibrary();
       });
 
       let currentRenameKey = '';
@@ -874,35 +933,61 @@
       }
       document.getElementById('cancelRename').addEventListener('click', closeModals);
       document.getElementById('confirmRename').addEventListener('click', async () => {
-        const n = document.getElementById('renameInput').value.trim();
-        if(n && n !== currentRenameKey) {
-          const res = await fetchWithCSRF(`/files/${currentRenameKey}`, { method: 'PATCH', body: JSON.stringify({newName:n})});
-          if(res.ok) { showToast('Mutation committed'); loadLibrary(currentToken); }
-          else if(res.status===409) {
-            if(await showConfirm('Target exists. Force overwrite?')) {
-              await fetchWithCSRF(`/files/${currentRenameKey}`, { method: 'PATCH', body: JSON.stringify({newName:n, overwrite:true})});
-              showToast('Mutation forced'); loadLibrary(currentToken);
-            }
+        const newName = document.getElementById('renameInput').value;
+        if (newName === '' || newName === currentRenameKey) { closeModals(); return; }
+        const button = document.getElementById('confirmRename');
+        button.disabled = true;
+        try {
+          const url = `/files/${encodeURIComponent(currentRenameKey)}`;
+          let response = await fetchWithCSRF(url, { method: 'PATCH', body: JSON.stringify({ newName }) });
+          if (response.status === 409 && await showConfirm('A file with that name already exists. Replace it?')) {
+            response = await fetchWithCSRF(url, { method: 'PATCH', body: JSON.stringify({ newName, overwrite: true }) });
           }
-        }
-        closeModals();
+          if (!response.ok) throw new Error(response.status === 409 ? 'The target name is already in use.' : 'Could not rename this file.');
+          showToast('File renamed.');
+          refreshLibrary();
+        } catch (error) { showToast(error.message || 'Rename failed.'); }
+        finally { button.disabled = false; closeModals(); }
       });
 
+      let libraryRequestId = 0;
       async function loadLibrary(token) {
-        document.getElementById('loadingSpinner').classList.remove('hidden');
-        grid.innerHTML = ''; document.getElementById('pagination').classList.add('hidden');
+        const requestId = ++libraryRequestId;
+        const spinner = document.getElementById('loadingSpinner');
+        const errorMessage = document.getElementById('libError');
+        spinner.classList.remove('hidden');
+        errorMessage.classList.add('hidden');
+        grid.innerHTML = '';
+        document.getElementById('pagination').classList.add('hidden');
+        const params = new URLSearchParams({
+          limit: '50',
+          sort: document.getElementById('sortSelect').value,
+          q: document.getElementById('searchInput').value,
+        });
+        if (token) params.set('token', token);
         try {
-          const res = await fetch(token ? `/list?limit=20&token=${encodeURIComponent(token)}` : '/list?limit=20');
-          if(!res.ok) { checkAuth(); return; }
+          const res = await fetch(`/list?${params}`);
+          if (requestId !== libraryRequestId) return;
+          if (res.status === 401) { showLogin(); return; }
+          if (!res.ok) throw new Error('Could not load the asset library. Please try again.');
           const data = await res.json();
-          rawFiles = data.files; currentToken = token; nextToken = data.nextContinuationToken;
-          if(!token) tokenHistory = [];
+          if (requestId !== libraryRequestId) return;
+          rawFiles = data.files;
+          currentToken = token;
+          nextToken = data.nextContinuationToken;
           document.getElementById('prevBtn').disabled = tokenHistory.length === 0;
           document.getElementById('nextBtn').disabled = !nextToken;
-          document.getElementById('pageInfo').textContent = `Page ${currentPageNum}`;
-          if(data.files.length) document.getElementById('pagination').classList.remove('hidden');
+          const totalPages = Math.max(1, Math.ceil(data.totalCount / 50));
+          document.getElementById('pageInfo').textContent = `Page ${currentPageNum} of ${totalPages}`;
+          if (data.files.length && totalPages > 1) document.getElementById('pagination').classList.remove('hidden');
           renderGrid();
-        } catch(e) {} finally { document.getElementById('loadingSpinner').classList.add('hidden'); }
+        } catch (error) {
+          if (requestId !== libraryRequestId) return;
+          errorMessage.textContent = error.message || 'Network error while loading files.';
+          errorMessage.classList.remove('hidden');
+        } finally {
+          if (requestId === libraryRequestId) spinner.classList.add('hidden');
+        }
       }
 
       document.getElementById('prevBtn').addEventListener('click', () => { if(tokenHistory.length) { currentPageNum--; loadLibrary(tokenHistory.pop()); }});
@@ -911,11 +996,26 @@
       // ── Preview Modal ──
       const pModal = document.getElementById('previewModal');
       const pContent = document.getElementById('modalMedia');
-      function openPreview(url, isVid) {
-        pContent.innerHTML = isVid ? `<video src="${url}" controls autoplay playsinline></video>` : `<img src="${url}">`;
+      let previewTrigger = null;
+      let previewClearTimer = null;
+      function openPreview(url, isVid, trigger) {
+        clearTimeout(previewClearTimer);
+        previewTrigger = trigger;
+        pContent.innerHTML = isVid ? `<video src="${escapeHtml(url)}" controls autoplay playsinline></video>` : `<img src="${escapeHtml(url)}" alt="File preview">`;
         pModal.classList.add('active');
+        document.getElementById('closeModal').focus();
       }
-      document.getElementById('closeModal').addEventListener('click', () => { pModal.classList.remove('active'); setTimeout(()=>pContent.innerHTML='', 300); });
+      function closePreview() {
+        if (!pModal.classList.contains('active')) return;
+        pModal.classList.remove('active');
+        clearTimeout(previewClearTimer);
+        previewClearTimer = setTimeout(() => { pContent.replaceChildren(); }, 300);
+        if (previewTrigger?.isConnected) previewTrigger.focus();
+      }
+      document.getElementById('closeModal').addEventListener('click', closePreview);
+      window.addEventListener('keydown', event => {
+        if (event.key === 'Escape') closePreview();
+      });
 
       checkAuth();
     })();
